@@ -36,7 +36,7 @@ public class PeopleRepositoryTest {
     }
 
     @Test
-    void canSaveOnePerson() {
+    void canSaveOnePerson() throws SQLException {
         PeopleRepository repo = new PeopleRepository(connection);
         Person john = new Person("John", "Smith",
                 ZonedDateTime.of(1980, 11, 15, 15, 15, 0, 0, ZoneId.of("-6")));

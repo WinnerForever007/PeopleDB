@@ -5,7 +5,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
-public class Person {
+public class Person implements Entity {
     private Long id;
     private String firstName;
     private String lastName;
@@ -54,10 +54,12 @@ public class Person {
         this.dob = dob;
     }
 
+    @Override
     public void setId(Long id) {
         this.id = id;
     }
 
+    @Override
     public Long getId() {
         return id;
     }
