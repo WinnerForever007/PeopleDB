@@ -1,18 +1,18 @@
 package com.example.peopledb.repository;
 
+import com.example.peopledb.annotation.CrudOperation;
+import com.example.peopledb.annotation.MultiSQL;
+import com.example.peopledb.annotation.SQL;
 import com.example.peopledb.exception.UnableToSaveException;
 import com.example.peopledb.model.Entity;
-import com.example.peopledb.model.Person;
 
-
-import java.math.BigDecimal;
 import java.sql.*;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.joining;
 
@@ -25,12 +25,13 @@ public abstract class CrudRepository<T extends Entity> {
     }
 
     public T save(T entity) throws UnableToSaveException {
-        String sql = "INSERT INTO PEOPLE (FIRST_NAME, LAST_NAME, DOB, SALARY) VALUES (?, ?, ?, ?)";
-        try(PreparedStatement ps = connection.prepareStatement(getSaveSql(),
+        String sql = "INSERT INTO PEOPLE (FIRST_NAME, LAST_NAME, DOB, SALARY, EMAIL) VALUES (?, ?, ?, ?, ?)";
+        try(PreparedStatement ps = connection.prepareStatement(getSqlByAnnotation(
+                CrudOperation.SAVE, this::getSaveSql),
                 Statement.RETURN_GENERATED_KEYS)) {
             mapForSave(entity, ps);
             int recordsAffected = ps.executeUpdate();
-            System.out.printf("Records affected: %d%n", recordsAffected);
+            //System.out.printf("Records affected: %d%n", recordsAffected);
 
             try(ResultSet rs = ps.getGeneratedKeys()) {
                 if(rs.next()) {
@@ -115,7 +116,8 @@ public abstract class CrudRepository<T extends Entity> {
     }
 
     public void update(T entity) {
-        try(PreparedStatement ps = connection.prepareStatement(getUpdateSql())) {
+        try(PreparedStatement ps = connection.prepareStatement(getSqlByAnnotation(
+                CrudOperation.UPDATE, this::getUpdateSql))) {
             mapForUpdate(entity, ps);
             int idInd = ps.getParameterMetaData().getParameterCount();
             ps.setLong(idInd, entity.getId());
@@ -123,6 +125,28 @@ public abstract class CrudRepository<T extends Entity> {
         } catch(SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private String getSqlByAnnotation(CrudOperation operationType, Supplier<String> sqlGetter) {
+//        return Arrays.stream(this.getClass().getDeclaredMethods())
+//                .filter(m -> m.isAnnotationPresent(SQL.class))
+//                .map(m -> m.getAnnotation(SQL.class))
+//                .filter(a -> a.operationType().equals(operationType))
+//                .map(SQL::value)
+//                .findFirst()
+//                .orElseGet(sqlGetter);
+        Stream<SQL> multiSqlStream = Arrays.stream(this.getClass().getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(MultiSQL.class))
+                .map(m -> m.getAnnotation(MultiSQL.class))
+                .flatMap(msql -> Arrays.stream(msql.value()));
+        Stream<SQL> sqlStream = Arrays.stream(this.getClass().getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(SQL.class))
+                .map(m -> m.getAnnotation(SQL.class));
+        return Stream.concat(multiSqlStream, sqlStream)
+                .filter(a -> a.operationType().equals(operationType))
+                .map(SQL::value)
+                .findFirst()
+                .orElseGet(sqlGetter);
     }
 
     abstract T extractEntityFromResultSet(ResultSet rs) throws SQLException;
@@ -143,9 +167,13 @@ public abstract class CrudRepository<T extends Entity> {
      */
     abstract String getDeleteInSql();
 
-    abstract String getUpdateSql();
+    protected String getUpdateSql() {
+        return "";
+    }
 
-    abstract String getSaveSql();
+    protected String getSaveSql() {
+        return "";
+    }
     abstract void mapForSave(T entity, PreparedStatement ps) throws SQLException;
     abstract void mapForUpdate(T entity, PreparedStatement ps) throws SQLException;
 }

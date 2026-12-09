@@ -1,19 +1,21 @@
 package com.example.peopledb.repository;
 
+import com.example.peopledb.model.Address;
 import com.example.peopledb.model.Person;
+import com.example.peopledb.model.Region;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.*;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
 
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,12 +24,12 @@ public class PeopleRepositoryTest {
     private Connection connection;
     private PeopleRepository repo;
 
-
     @BeforeEach
     void setUp() throws SQLException{
         connection = DriverManager
                 .getConnection("jdbc:h2:D:\\Projects\\DB\\peopletest");
         repo = new PeopleRepository(connection);
+        connection.setAutoCommit(false);
     }
 
     @AfterEach
@@ -168,5 +170,52 @@ public class PeopleRepositoryTest {
         Person savedPerson = repo.save(person);
         Person foundPerson = repo.findById(savedPerson.getId()).get();
         assertThat(foundPerson.getSalary()).isEqualByComparingTo("73000.04");
+    }
+
+    @Test
+    @Disabled
+    void loadData() throws IOException, SQLException {
+        Files.lines(Path.of("D:/HR5M.csv"))
+                .skip(1)
+                .map(l -> l.split(","))
+                .map(a -> {
+                    LocalDate dob = LocalDate.parse(a[10], DateTimeFormatter.ofPattern("M/d/yyyy"));
+                    LocalTime tob = LocalTime.parse(a[11], DateTimeFormatter.ofPattern("hh:mm:ss a",
+                            Locale.US));
+                    LocalDateTime dtob = LocalDateTime.of(dob, tob);
+                    ZonedDateTime zdtob = ZonedDateTime.of(dtob, ZoneId.of("+0"));
+                    Person person = new Person(a[2], a[4], zdtob);
+                    person.setSalary(new BigDecimal(a[25]));
+                    person.setEmail(a[6]);
+                    return person;
+                })
+                .forEach(repo::save);
+        connection.commit();
+    }
+
+    @Test
+    void canSavePersonWithAddress() {
+        Person john = new Person("John", "Smith",
+                ZonedDateTime.of(1980, 11, 15, 15, 15,
+                        0, 0, ZoneId.of("-6")));
+        Address address = new Address(null, "123 Beale St.", "Apt. 1A",
+                "Walla Walla", "WA", "90210", "United States", "Fulton County", Region.WEST);
+        john.setHomeAddress(address);
+        Person savedPerson = repo.save(john);
+        assertThat(savedPerson.getHomeAddress().get().getId()).isGreaterThan(0);
+    }
+
+    @Test
+    void canSavePersonByIdWithAddress() {
+        Person john = new Person("John", "Smith",
+                ZonedDateTime.of(1980, 11, 15, 15, 15,
+                        0, 0, ZoneId.of("-6")));
+        Address address = new Address(null, "123 Beale St.", "Apt. 1A",
+                "Walla Walla", "WA", "90210", "United States", "Fulton County", Region.WEST);
+        john.setHomeAddress(address);
+        Person savedPerson = repo.save(john);
+
+        Person foundPerson = repo.findById(savedPerson.getId()).get();
+        assertThat(foundPerson.getHomeAddress().get().getState()).isEqualTo("WA");
     }
 }
